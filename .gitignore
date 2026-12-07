@@ -1,1 +1,7 @@
 .venv/
+modeling_data.npz
+__pycache__/
+modeling_artifacts/
+models/
+bike_casual_demand/
+bike_casual_demand.zip
