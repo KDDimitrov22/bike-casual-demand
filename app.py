@@ -22,8 +22,8 @@ def create_app():
     ]
     prep_candidates = [
         os.getenv("PREPROCESSING_PATH", ""),
-        str(BASE_DIR / "preprocessing.json"),
         str(BASE_DIR / "bike_casual_demand" / "web" / "preprocessing.json"),
+        str(BASE_DIR / "preprocessing.json"),
         str(BASE_DIR / "modeling_data.npz"),
     ]
 

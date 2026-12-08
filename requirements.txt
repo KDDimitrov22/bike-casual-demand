@@ -9,3 +9,5 @@ ipython==9.19.1
 ipykernel==7.4.0
 
 # The notebook installs tensorflowjs and the matching tf-keras only when exporting for web.
+
+Flask>=3.0,<4

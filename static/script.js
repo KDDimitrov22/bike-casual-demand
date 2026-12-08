@@ -22,30 +22,13 @@ let currentCurve = Array(24).fill(0);
 let currentPoints = [];
 let animationFrameId;
 
-// Model Placeholder: replace with MLP inference using model.json
-function predict(hour, state) {
-  const isWeekend = [0, 6].includes(new Date(state.d).getDay());
-  const diurnalPattern = isWeekend
-    ? Math.exp(-((hour - 14) ** 2) / 22)
-    : 0.45 * Math.exp(-((hour - 17) ** 2) / 10) + 0.2 * Math.exp(-((hour - 12) ** 2) / 8);
-
-  const baseDemand = isWeekend ? 95 : 55;
-  const tempFactor = Math.max(0, 1 - ((state.t - 24) / 20) ** 2);
-  const weatherFactor = [1, 0.75, 0.3, 0.1][state.s];
-  const humidityFactor = 1 - state.hum / 260;
-  const windFactor = 1 - state.wind / 120;
-
-  return Math.round(
-    diurnalPattern * baseDemand * tempFactor * weatherFactor * humidityFactor * windFactor
-  );
-}
-
 const getState = () => ({
   t: +$('temp').value,
   hum: +$('hum').value,
   wind: +$('wind').value,
   s: weatherIndex,
-  d: $('date').value
+  d: $('date').value,
+  holiday: $('holiday').checked
 });
 
 // Initial UI Setup
@@ -107,11 +90,13 @@ function drawChart(values, maxVal) {
 }
 
 function animateCounter(el, target, formatter = (x) => x) {
+  const generation = requestNumber;
   const startVal = +el.dataset.v || 0;
   el.dataset.v = target;
   const startTime = performance.now();
 
   function step(now) {
+    if (generation !== requestNumber) return;
     const progress = Math.min(1, (now - startTime) / 800);
     const eased = 1 - Math.pow(1 - progress, 3);
     el.textContent = formatter(Math.round(startVal + (target - startVal) * eased));
@@ -124,7 +109,7 @@ function animateCounter(el, target, formatter = (x) => x) {
 }
 
 // Main Render Loop
-function render() {
+function render(result = null) {
   const state = getState();
 
   // Update slider outputs & progress fills
@@ -144,10 +129,10 @@ function render() {
   $('skyW').textContent = WEATHER_TYPES[weatherIndex][1];
   $('segn').textContent = WEATHER_TYPES[weatherIndex][1];
 
-  // Predict hourly demand & tween chart
-  const hourly = [...Array(24)].map((_, hour) => predict(hour, state));
+  if (!result) return;
+  const hourly = result.hourly;
   const maxHourly = Math.max(...hourly, 1);
-  const totalRides = hourly.reduce((sum, val) => sum + val, 0);
+  const totalRides = result.total;
 
   const startCurve = currentCurve.slice();
   const tweenStart = performance.now();
@@ -182,27 +167,16 @@ function render() {
   promoEl.style.opacity = totalRides ? 1 : 0;
 
   // Update summary KPIs
-  const peakHour = hourly.indexOf(maxHourly);
+  const peakHour = result.peak_hour;
   animateCounter($('sTotal'), totalRides);
   $('sPeak').textContent = totalRides ? `${pad(peakHour)}:00` : '–';
   $('sPeakV').textContent = totalRides ? `≈ ${maxHourly} наемания` : '';
 
-  const confidence = Math.max(
-    30,
-    Math.round(
-      90 -
-        Math.abs(state.t - 18) * 0.9 -
-        weatherIndex * 6 -
-        (state.t < -8 || state.t > 39 ? 25 : 0)
-    )
-  );
-
-  animateCounter($('sConf'), confidence, (x) => `${x}%`);
-  $('sConfT').textContent = confidence < 60 ? 'Ниска' : 'Добра';
-  $('ringV').style.strokeDashoffset = 113 * (1 - confidence / 100);
-  $('ringV').style.stroke = confidence < 60 ? 'var(--sun)' : 'var(--mint)';
-
-  $('warn').classList.toggle('show', state.t < -5 || state.t > 35);
+  $('sConf').textContent = result.margin_rentals ? `±${Math.round(result.margin_rentals)}` : '–';
+  $('sConfT').textContent = 'Глобален ориентир от validation, не доверителен интервал';
+  $('ringV').style.strokeDashoffset = 113;
+  $('warn').textContent = (result.warnings || []).join(' ');
+  $('warn').classList.toggle('show', Boolean(result.warnings?.length));
 
   // Update recommendation banner
   $('rWin').textContent = totalRides
@@ -210,11 +184,51 @@ function render() {
     : 'Без промоция';
 
   $('rWhy').textContent = totalRides
-    ? `Това са четирите поредни часа с най-много очаквани случайни ездачи (≈ ${bestWindowSum} наемания). ` +
-      (confidence < 60
-        ? 'Сигурността е ниска: изчакайте по-точна прогноза преди да изпратите промоутъри.'
-        : 'Сигурността е добра: планирайте промоутъри в туристическите зони.')
-    : 'При тези условия търсенето е почти нулево и промоцията няма да се отплати.';
+    ? `Това са четирите поредни часа с най-много очаквани наемания (≈ ${bestWindowSum}). Прогнозата е ориентировъчна.`
+    : 'При тези условия прогнозираното търсене е почти нулево.';
+}
+
+// Keep stale forecasts off screen while inputs change or a request fails.
+let requestNumber = 0;
+let debounceTimer;
+function clearForecast() {
+  cancelAnimationFrame(animationFrameId);
+  currentCurve = Array(24).fill(0); currentPoints = [];
+  $('line').setAttribute('d', ''); $('area').setAttribute('d', '');
+  $('promo').style.opacity = 0;
+  $('sTotal').dataset.v = 0; $('sTotal').textContent = '–';
+  $('sPeak').textContent = '–'; $('sPeakV').textContent = '';
+  $('sConf').textContent = '–'; $('sConfT').textContent = '';
+  $('rWin').textContent = '–'; $('rWhy').textContent = '';
+  $('warn').classList.remove('show');
+}
+function schedulePrediction() {
+  render(); clearForecast();
+  const requestId = ++requestNumber;
+  clearTimeout(debounceTimer);
+  $('status').textContent = 'Зареждане на прогнозата…';
+  debounceTimer = setTimeout(async () => {
+    try {
+      const healthResponse = await fetch('/api/health');
+      if (!healthResponse.ok) throw new Error('Проверката на модела е неуспешна.');
+      const health = await healthResponse.json();
+      if (!health.model_loaded || !health.preprocessing_loaded) throw new Error('Моделът или подготовката на данните не са заредени.');
+      const state = getState();
+      const response = await fetch('/api/predict', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({date: state.d, temp: state.t, hum: state.hum, windspeed: state.wind,
+          weathersit: state.s + 1, holiday: state.holiday})});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Грешка при прогнозиране.');
+      if (result.source !== 'mlp_model') throw new Error('Моделът не е наличен; получена е резервна евристична оценка.');
+      if (!Array.isArray(result.hourly) || result.hourly.length !== 24) throw new Error('Невалиден отговор от сървъра.');
+      if (requestId !== requestNumber) return;
+      $('status').textContent = 'Моделът и подготовката са заредени. Прогноза от MLP.';
+      render(result);
+    } catch (error) {
+      if (requestId !== requestNumber) return;
+      clearForecast(); $('status').textContent = `Прогнозата не е налична: ${error.message}`;
+    }
+  }, 300);
 }
 
 // Event Listeners
@@ -240,7 +254,7 @@ $('chart').addEventListener('pointermove', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.closest('aside')) {
     document.querySelectorAll('.chip').forEach((chip) => chip.classList.remove('on'));
-    render();
+    schedulePrediction();
   }
 });
 
@@ -252,13 +266,14 @@ $('chips').onclick = (e) => {
   $('hum').value = preset.h;
   $('wind').value = preset.w;
   $('date').value = preset.d;
+  $('holiday').checked = preset.d === '2012-07-04';
   weatherIndex = preset.s;
 
   updateWeatherButtons();
   document.querySelectorAll('.chip').forEach((chip) => {
     chip.classList.toggle('on', chip === e.target);
   });
-  render();
+  schedulePrediction();
 };
 
 function updateWeatherButtons() {
@@ -274,7 +289,7 @@ $('seg').onclick = (e) => {
   weatherIndex = +btn.dataset.i;
   updateWeatherButtons();
   document.querySelectorAll('.chip').forEach((chip) => chip.classList.remove('on'));
-  render();
+  schedulePrediction();
 };
 
 // Model Pipeline Flow ("About" View)
@@ -282,8 +297,8 @@ const PIPELINE_STEPS = [
   ['Вход на потребителя', 'дата + време'],
   ['preprocessing.json', 'sin/cos, мащабиране'],
   ['Dense 128', 'ReLU'],
-  ['BatchNorm + Dropout', '0.2'],
   ['Dense 64', 'ReLU'],
+  ['log1p цел', 'обратно преобразуване'],
   ['Изход', 'casual ≥ 0']
 ];
 
@@ -307,4 +322,4 @@ function handleRoute() {
 
 addEventListener('hashchange', handleRoute);
 handleRoute();
-render();
+schedulePrediction();

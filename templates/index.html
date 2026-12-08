@@ -38,6 +38,7 @@
     <aside class="glass panel" aria-label="Входни данни">
       <h2>Условия</h2>
       <label for="date">Дата</label><input type="date" id="date" value="2012-11-10">
+      <label for="holiday">Официален празник</label><input type="checkbox" id="holiday">
       <label for="temp">Температура <output id="otemp"></output></label><input type="range" id="temp" min="-10" max="42" value="18">
       <label for="hum">Влажност <output id="ohum"></output></label><input type="range" id="hum" min="0" max="100" value="55">
       <label for="wind">Вятър <output id="owind"></output></label><input type="range" id="wind" min="0" max="60" value="10">
@@ -45,11 +46,12 @@
       <div class="seg" id="seg"></div><div class="segn" id="segn">Ясно</div>
     </aside>
     <div>
-      <div class="warn" id="warn" role="alert"><span>⚠️</span><div><b>Извън обхвата на обучаващите данни.</b> Такава температура не е наблюдавана, затова приемете прогнозата за ориентировъчна.</div></div>
+      <p id="status" role="status" aria-live="polite">Проверка на модела…</p>
+      <div class="warn" id="warn" role="alert"></div>
       <div class="stats">
         <div class="glass stat" style="--g:var(--coral)"><small>Очаквани за деня</small><strong id="sTotal">0</strong><em>случайни наемания</em></div>
         <div class="glass stat" style="--g:var(--sun)"><small>Пиков час</small><strong id="sPeak">–</strong><em id="sPeakV"></em></div>
-        <div class="glass stat" style="--g:var(--mint)"><small>Сигурност</small><strong id="sConf">0%</strong><em id="sConfT"></em>
+        <div class="glass stat" style="--g:var(--mint)"><small>Ориентир за грешка</small><strong id="sConf">–</strong><em id="sConfT"></em>
           <svg class="ring" viewBox="0 0 40 40"><circle class="t" cx="20" cy="20" r="18"/><circle class="v" id="ringV" cx="20" cy="20" r="18"/></svg></div>
       </div>
       <div class="glass card">
@@ -71,7 +73,7 @@
       </div>
     </div>
   </div>
-  <p class="ph">Демо данни от примерна функция <code>predict()</code>; тя се заменя с MLP модела (<code>model.json</code> + <code>preprocessing.json</code>).</p>
+  <p class="ph">Посочете дали датата е официален празник; работният ден се определя от датата и този избор.</p>
 </section>
 
 <section class="view" id="about">

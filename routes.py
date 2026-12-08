@@ -23,8 +23,6 @@ _ARTIFACTS = {
     "model_loaded": False,
 }
 
-US_FIXED_HOLIDAYS = {(1, 1), (7, 4), (11, 11), (12, 25)}
-
 DEFAULT_FEATURE_NAMES = [
     "hr_sin", "hr_cos",
     "weekday_sin", "weekday_cos",
@@ -49,13 +47,33 @@ def _load_prep(prep_path):
 
 
 def init_artifacts(model_path="models/casual_mlp.keras", prep_path="preprocessing.json"):
-    _ARTIFACTS["prep"] = _load_prep(prep_path)
-    if keras is not None and model_path and os.path.exists(model_path):
-        _ARTIFACTS["model"] = keras.models.load_model(model_path, compile=False)
-        _ARTIFACTS["model_loaded"] = True
-    else:
-        _ARTIFACTS["model"] = None
-        _ARTIFACTS["model_loaded"] = False
+    _ARTIFACTS.update(model=None, prep=None, model_loaded=False, error=None)
+    try:
+        prep = _load_prep(prep_path)
+        if prep is None:
+            raise ValueError("Preprocessing metadata is missing")
+        names = prep.get("feature_names")
+        if names != DEFAULT_FEATURE_NAMES:
+            raise ValueError("Feature names or order do not match the 18-feature pipeline")
+        scaler = prep.get("scaler", {})
+        for name in names:
+            mean = float(scaler["mean"][name])
+            std = float(scaler["std"][name])
+            if not math.isfinite(mean) or not math.isfinite(std) or std <= 0:
+                raise ValueError(f"Invalid scaler values for {name}")
+        if prep.get("target_transform") != "log1p_expm1":
+            raise ValueError("Unexpected target transformation")
+        _ARTIFACTS["prep"] = prep
+        if keras is None or not model_path or not os.path.exists(model_path):
+            raise ValueError("Trained model or TensorFlow is unavailable")
+        model = keras.models.load_model(model_path, compile=False)
+        if tuple(model.input_shape[1:]) != (18,) or tuple(model.output_shape[1:]) != (1,):
+            raise ValueError("Model shape does not match preprocessing metadata")
+        if prep.get("input_shape") != [18] or prep.get("output_shape") != [1]:
+            raise ValueError("Metadata input/output shape mismatch")
+        _ARTIFACTS.update(model=model, model_loaded=True)
+    except (ValueError, KeyError, TypeError, OSError, ImportError) as exc:
+        _ARTIFACTS["error"] = str(exc)
 
 
 def _parse_calendar(date_str, holiday_flag=None, workingday_flag=None):
@@ -63,10 +81,9 @@ def _parse_calendar(date_str, holiday_flag=None, workingday_flag=None):
     uci_weekday = (parsed.weekday() + 1) % 7
     mnth = parsed.month
     yr = float(parsed.year - 2011)
-    if holiday_flag is None:
-        holiday = 1.0 if (mnth, parsed.day) in US_FIXED_HOLIDAYS else 0.0
-    else:
-        holiday = 1.0 if bool(holiday_flag) else 0.0
+    if not isinstance(holiday_flag, bool):
+        raise ValueError("Укажете дали датата е официален празник (holiday: true/false).")
+    holiday = float(holiday_flag)
     if workingday_flag is None:
         is_weekend = parsed.weekday() >= 5
         workingday = 0.0 if (is_weekend or holiday == 1.0) else 1.0
@@ -150,7 +167,7 @@ def _build_batch_matrix(cal, temp_norm, hum_norm, wind_norm, weathersit, prep):
 
         row = []
         for col in feature_names:
-            val = float(feat_map.get(col, 0.0))
+            val = float(feat_map[col])
             if col in means and col in stds and float(stds[col]) != 0.0:
                 val = (val - float(means[col])) / float(stds[col])
             row.append(val)
@@ -187,6 +204,7 @@ def health():
         "status": "ok",
         "model_loaded": _ARTIFACTS["model_loaded"],
         "preprocessing_loaded": _ARTIFACTS["prep"] is not None,
+        "error": _ARTIFACTS.get("error"),
     })
 
 
@@ -200,15 +218,22 @@ def predict():
         temp_c = float(payload.get("temp", 18.0))
         hum_pct = float(payload.get("hum", 55.0))
         wind_kmh = float(payload.get("windspeed", payload.get("wind", 10.0)))
-        weathersit = int(payload.get("weathersit", 1))
+        weather_value = payload.get("weathersit", 1)
+        weathersit = int(weather_value)
+        if isinstance(weather_value, bool) or float(weather_value) != weathersit:
+            raise ValueError("weathersit must be an integer from 1 to 4")
         holiday_flag = payload.get("holiday", None)
         workingday_flag = payload.get("workingday", None)
+        if workingday_flag is not None and not isinstance(workingday_flag, bool):
+            raise ValueError("workingday must be a boolean")
 
         cal = _parse_calendar(date_str, holiday_flag=holiday_flag, workingday_flag=workingday_flag)
         prep = _ARTIFACTS["prep"]
         temp_norm, hum_norm, wind_norm, warnings = _validate_and_normalize(
             temp_c, hum_pct, wind_kmh, weathersit, prep
         )
+        if cal["yr"] not in (0, 1):
+            warnings.append("Датата е извън годините в обучаващите данни (2011–2012).")
     except (ValueError, TypeError) as exc:
         return jsonify({"error": str(exc)}), 400
 
