@@ -95,7 +95,8 @@ The response includes `hourly`, `total`, `peak_hour`, `peak_value`, `warnings`, 
 | --- | --- |
 | `data_preparation.ipynb` | Data exploration, chronological split, feature preparation and prepared-data export. |
 | `kazus_3_bike_casual_demand.ipynb` | Modeling experiments, selection and evaluation. |
-| `bike_casual_modeling.py` | Modeling and evaluation helpers used by the notebook. |
+| `bike_modeling/` | Focused modules for prepared data, architectures, training, evaluation and inference. |
+| `bike_casual_modeling.py` | Compatibility exports used by the modeling notebook. |
 | `app.py`, `routes.py` | Flask application, artifact loading, preprocessing and API endpoints. |
 | `templates/`, `static/` | Web interface and client-side behavior. |
 | `models/`, `bike_casual_demand/` | Keras model and exported model/preprocessing artifacts. |
