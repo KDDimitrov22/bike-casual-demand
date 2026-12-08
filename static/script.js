@@ -295,16 +295,16 @@ $('seg').onclick = (e) => {
 // Model Pipeline Flow ("About" View)
 const PIPELINE_STEPS = [
   ['Вход на потребителя', 'дата + време'],
-  ['preprocessing.json', 'sin/cos, мащабиране'],
+  ['preprocessing.json', '18 признака + стандартизация'],
   ['Dense 128', 'ReLU'],
   ['Dense 64', 'ReLU'],
-  ['log1p цел', 'обратно преобразуване'],
-  ['Изход', 'casual ≥ 0']
+  ['Dense 1', 'Softplus; прогнозира log1p(casual)'],
+  ['expm1', 'casual ≥ 0 наема']
 ];
 
 $('flow').innerHTML = PIPELINE_STEPS.map(
   (step, i) =>
-    `<div class="node ${i === 2 || i === 4 ? 'hl' : ''}" style="--i:${i}"><b>${step[0]}</b><small>${
+    `<div class="node ${i >= 2 && i <= 4 ? 'hl' : ''}" style="--i:${i}"><b>${step[0]}</b><small>${
       step[1]
     }</small></div>` + (i < 5 ? '<span class="arrow">›</span>' : '')
 ).join('');

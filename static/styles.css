@@ -722,6 +722,87 @@ input[type="range"]:active::-webkit-slider-thumb {
   margin-top: 20px;
 }
 
+.about-card {
+  margin-top: 20px;
+}
+
+.about-card p,
+.about-details .card > p {
+  color: var(--mute);
+  line-height: 1.65;
+  margin: 10px 0 0;
+}
+
+.about-subtitle,
+.model-table td,
+.model-table th {
+  color: var(--mute);
+}
+
+.model-table-wrap {
+  margin-top: 14px;
+  overflow-x: auto;
+}
+
+.model-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.model-table th,
+.model-table td {
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.model-table th {
+  font-size: 13px;
+}
+
+.model-table td:first-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.selected-model {
+  background: var(--field);
+}
+
+.about-note {
+  font-size: 13px;
+}
+
+.metric-comparison {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.metric-comparison > div {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--field);
+}
+
+.metric-comparison span,
+.metric-comparison small {
+  color: var(--mute);
+}
+
+.metric-comparison strong {
+  color: var(--ink);
+  font: 700 30px var(--hd);
+}
+
+.about-details .about-highlight {
+  color: var(--ink);
+}
+
 ul {
   margin: 10px 0 0;
   padding-left: 18px;
@@ -818,6 +899,10 @@ li {
 
 @media (max-width: 600px) {
   .stats {
+    grid-template-columns: 1fr;
+  }
+
+  .metric-comparison {
     grid-template-columns: 1fr;
   }
 
